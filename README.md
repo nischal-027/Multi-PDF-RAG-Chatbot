@@ -17,6 +17,26 @@ Built using **Retrieval-Augmented Generation (RAG)**, it retrieves relevant pass
 - **Document Management:** View indexed documents and delete them when no longer needed.
 - **Persistent Vector Storage:** Indexed documents remain available after restarts.
 
+## Application Screenshots
+
+### Main Interface
+![Main Interface](screenshots/main-interface.png)
+
+### Multi-PDF Upload
+![Multi-PDF Upload](screenshots/multi-pdf-upload.png)
+
+### Multi-PDF Question Answering
+![Document Q&A](screenshots/document-qa.png)
+
+### Cross-Document Question Answering
+![Cross-Document Q&A](screenshots/cross-question-qa.png)
+
+### Fastapi(backend)
+![Fastapi backend](screenshots/fastapi.png)
+
+### System Architecture
+![Architecture](screenshots/architecture.png)
+
 ## Tech Stack
 
 | Component | Technology |
