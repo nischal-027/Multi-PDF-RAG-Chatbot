@@ -1,103 +1,237 @@
-# Document Q&A – RAG Application
+# Intelligent Document Q&A — Multi-PDF RAG
 
-A Document Question Answering application built using **Retrieval-Augmented Generation (RAG)**, LangChain, OpenAI, and Streamlit.
+An AI-powered question-answering system that lets users upload multiple PDF documents and chat with their contents.
 
-The application allows users to upload PDF documents and ask questions about their contents. Instead of relying entirely on the LLM's internal knowledge, the application retrieves relevant information from the uploaded document and uses it as context to generate answers.
+Built using **Retrieval-Augmented Generation (RAG)**, it retrieves relevant passages from your documents and generates answers grounded in them, with document names and page numbers so answers are easier to verify.
+
+<!-- Add a screenshot or demo GIF here: ![Demo](assets/demo.gif) -->
 
 ## Features
 
-- Upload PDF documents through a Streamlit interface.
-- Extract text from PDFs using PyPDFLoader.
-- Split documents into smaller chunks for efficient retrieval.
-- Generate embeddings using OpenAI's embedding model.
-- Store document embeddings in an in-memory vector database.
-- Retrieve relevant document chunks using semantic similarity search.
-- Generate context-aware answers using an OpenAI chat model.
-- Interactive conversational interface.
+- **Multi-PDF Upload:** Upload and index several PDFs at once (10 MB limit per file).
+- **Conversational Q&A:** Ask contextual follow-up questions.
+- **Document Filtering:** Search all indexed documents or only selected ones.
+- **Balanced Multi-Document Retrieval:** When searching 2–5 files, retrieve from each one so a single document does not dominate the context.
+- **Question Rewriting:** Turn follow-ups into standalone questions using recent chat history.
+- **Source References:** See the filenames and page numbers of retrieved passages.
+- **Document Management:** View indexed documents and delete them when no longer needed.
+- **Persistent Vector Storage:** Indexed documents remain available after restarts.
 
 ## Tech Stack
 
-- Python
-- Streamlit
-- LangChain
-- OpenAI API
-- PyPDFLoader
-- OpenAI Embeddings (`text-embedding-3-large`)
-- Chat Model (`gpt-5-nano`)
-- InMemoryVectorStore
+| Component | Technology |
+|---|---|
+| Frontend | Streamlit |
+| Backend | FastAPI, Uvicorn |
+| RAG Framework | LangChain |
+| Vector Database | ChromaDB |
+| Embedding Model | OpenAI `text-embedding-3-large` |
+| Language Model | OpenAI `gpt-6-luna` |
+| PDF Processing | PyPDF / PyPDFLoader |
+| HTTP Communication | Requests |
+| Programming Language | Python |
+
+## System Architecture
+
+Streamlit handles user interaction, while FastAPI manages document processing, retrieval and answer generation.
+
+```mermaid
+flowchart TD
+    U[User] --> S[Streamlit Frontend]
+    S -->|HTTP Requests| F[FastAPI Backend]
+
+    subgraph Backend
+        F --> V[Validation]
+        V --> R[RAG Service]
+        R --> I[Document Indexing]
+        R --> Q[Question Answering]
+        I --> P[PDF Loading and Chunking]
+        P --> E[OpenAI Embeddings]
+        E --> C[(ChromaDB)]
+        Q --> C
+        Q --> L[LLM Generation]
+        L --> A[Answer and Source References]
+    end
+
+    A --> F
+    F --> S
+    S --> U
+```
 
 ## How It Works
 
-The application follows a Retrieval-Augmented Generation (RAG) pipeline:
+### 1. Document Indexing Pipeline
 
-1. **Document Loading:** The uploaded PDF is processed using PyPDFLoader.
-2. **Text Splitting:** RecursiveCharacterTextSplitter divides the document into chunks using a chunk size of 500 and overlap of 100.
-3. **Embedding Generation:** OpenAI embeddings convert text chunks into numerical vector representations.
-4. **Vector Storage:** The embeddings are stored in an in-memory vector store.
-5. **Retrieval:** When a user asks a question, similarity search retrieves the two most relevant chunks.
-6. **Augmentation:** Retrieved content is combined with the user's question to form the LLM prompt.
-7. **Generation:** The LLM generates an answer based on the retrieved document context.
+1. **File Validation:** Check the file extension, size and PDF header.
+2. **PDF Loading:** Extract text page by page using `PyPDFLoader`.
+3. **Text Chunking:** Split text with `RecursiveCharacterTextSplitter` (500 characters, 100 overlap).
+4. **Metadata Assignment:** Attach the document ID, filename, document type and page number to each chunk.
+5. **Embedding Generation:** Convert chunks into vectors with `text-embedding-3-large`.
+6. **Vector Storage:** Store vectors, text and metadata in ChromaDB.
+
+### 2. Question Answering Pipeline
+
+1. **Question Rewriting:** Use up to the last six messages to turn a follow-up into a standalone question.
+2. **Document Selection:** Search the selected documents, or all indexed documents if none are selected.
+3. **Relevant Chunk Retrieval:** Use Maximal Marginal Relevance (MMR) to balance relevance and diversity.
+4. **Per-Document Retrieval:** When 2–5 documents are being searched (selected, or all indexed), retrieve up to three chunks from each. Otherwise, retrieve up to ten chunks in a single search.
+5. **Context Preparation:** Combine the passages and their metadata into the model's context.
+6. **Answer Generation:** Instruct the model to answer only from the retrieved context.
+7. **Source Attribution:** Return the answer with the filenames and page numbers of the retrieved passages.
+
+## Backend — FastAPI
+
+- `backend/main.py`: API endpoints, request validation and HTTP responses.
+- `backend/services/rag_service.py`: PDF processing, chunking, embeddings, storage, retrieval and answer generation.
+
+PDF processing and question answering run in a thread pool using `run_in_threadpool`, so they do not block FastAPI's event loop.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Returns a welcome message |
+| GET | `/health` | Checks backend availability |
+| POST | `/documents/upload` | Uploads and indexes PDF documents |
+| GET | `/documents` | Lists indexed documents |
+| GET | `/documents/stats` | Returns the total number of chunks |
+| DELETE | `/documents/{document_id}` | Deletes a document and its indexed chunks |
+| POST | `/chat` | Answers a question |
+
+### Example Chat Request
+
+**POST `/chat`**
+
+```json
+{
+  "question": "Can you explain it in more detail?",
+  "document_ids": null,
+  "chat_history": [
+    {"role": "user", "content": "What is normalization?"},
+    {"role": "assistant", "content": "A way of organizing data to reduce redundancy."}
+  ]
+}
+```
+
+Set `document_ids` to `null` to search all documents, or provide IDs to restrict the search.
+
+Interactive API documentation: `http://127.0.0.1:8000/docs`
+
+## Frontend — Streamlit
+
+The sidebar handles uploading, selecting and deleting documents, and clearing the chat. The main area shows the conversation and the passages searched for each answer. Chat history is kept in Streamlit session state for the current browser session.
+
+## Frontend and Backend Communication
+
+Streamlit and FastAPI run as separate processes and communicate over HTTP using `requests`. The frontend never accesses ChromaDB or the OpenAI API directly.
+
+| Frontend Action | HTTP Request |
+|---|---|
+| Upload PDF files | `POST /documents/upload` |
+| Retrieve document list | `GET /documents` |
+| Delete a document | `DELETE /documents/{document_id}` |
+| Ask a question | `POST /chat` |
+
+The backend URL defaults to `http://127.0.0.1:8000` and can be changed with the `API_URL` environment variable.
+
+## Project Structure
+
+```text
+Document-QnA-RAG/
+├── backend/
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── rag_service.py
+│   ├── uploads/          # Uploaded PDFs (local)
+│   ├── vector_db/        # ChromaDB storage (local)
+│   └── main.py
+├── frontend/
+│   └── app.py
+├── .env                  # API key (local)
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+`backend/uploads/`, `backend/vector_db/` and `.env` stay on your machine and should not be committed.
 
 ## Installation and Setup
 
-### 1. Clone the repository
+### Prerequisites
+
+- Python 3.10 or later (subject to dependency compatibility)
+- OpenAI API key
+- Git
+
+### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/Document-QnA-RAG.git
+git clone <your-repository-url>
 cd Document-QnA-RAG
 ```
 
-### 2. Create a virtual environment
+### 2. Create a Virtual Environment
+
+**Windows:**
 
 ```bash
-python -m venv .venv
+python -m venv venv
+venv\Scripts\activate
 ```
 
-Activate it:
+**macOS / Linux:**
 
-Windows:
 ```bash
-.venv\Scripts\activate
+python -m venv venv
+source venv/bin/activate
 ```
 
-### 3. Install dependencies
+### 3. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure API key
+### 4. Configure Environment Variables
 
-Create a `.env` file in the project directory:
+Create a `.env` file in the project root:
 
 ```env
 OPENAI_API_KEY=your_openai_api_key
 ```
 
-### 5. Run the application
+### 5. Start the FastAPI Backend
 
 ```bash
-streamlit run app.py
+uvicorn backend.main:app --reload
 ```
 
-## Usage
+### 6. Start the Streamlit Frontend
 
-1. Launch the application.
-2. Upload a PDF document.
-3. Wait for document processing and embedding generation.
-4. Ask questions related to the uploaded document.
-5. Receive answers generated using the retrieved document context.
+In a second terminal, activate the same virtual environment and run:
+
+```bash
+streamlit run frontend/app.py
+```
+
+## Limitations
+
+- **Text-Based PDFs Only:** OCR for scanned or image-based documents is not implemented.
+- **No User Authentication:** Users connected to the same backend share the document collection.
+- **Session-Based Chat History:** Conversations are not saved across sessions.
+- **Retrieval-Dependent Answers:** Quality depends on text extraction, chunking and retrieval.
+- **Source References:** Page numbers identify retrieved passages, not necessarily every page used in the answer.
+- **API Dependency:** The OpenAI API is required and usage may incur costs.
 
 ## Future Improvements
 
-- Support multiple document uploads.
-- Add persistent vector database storage.
-- Improve document retrieval using advanced retrieval techniques.
-- Add source citations and page references to generated answers.
-- Deploy the application for public access.
+- OCR support for scanned PDFs
+- Persistent chat history
+- User authentication and document access control
+- DOCX and TXT support
+- Hybrid search and reranking
+- Docker-based deployment
 
-## Author
+## Key Learning Outcomes
 
-Nischal Acharya
-
-GitHub: https://github.com/nischal-027
+Through this project I practised building a RAG pipeline end to end, handling retrieval across multiple documents, and connecting a FastAPI backend to a Streamlit frontend.
