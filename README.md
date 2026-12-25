@@ -166,8 +166,8 @@ Document-QnA-RAG/
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repository-url>
-cd Document-QnA-RAG
+git clone https://github.com/nischal-027/Multi-PDF-RAG-Chatbot.git
+cd Multi-PDF-RAG-Chatbot
 ```
 
 ### 2. Create a Virtual Environment
