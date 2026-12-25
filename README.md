@@ -30,6 +30,7 @@ Built using **Retrieval-Augmented Generation (RAG)**, it retrieves relevant pass
 | PDF Processing | PyPDF / PyPDFLoader |
 | HTTP Communication | Requests |
 | Programming Language | Python |
+| Containerization | Docker, Docker Compose |
 
 ## System Architecture
 
@@ -147,6 +148,9 @@ Document-QnA-RAG/
 │   └── main.py
 ├── frontend/
 │   └── app.py
+├── .dockerignore
+├── Dockerfile
+├── docker-compose.yml
 ├── .env                  # API key (local)
 ├── .gitignore
 ├── requirements.txt
@@ -155,7 +159,30 @@ Document-QnA-RAG/
 
 `backend/uploads/`, `backend/vector_db/` and `.env` stay on your machine and should not be committed.
 
-## Installation and Setup
+## Run with Docker
+
+Requires Docker Desktop (or Docker Engine with Compose), Git and an OpenAI API key.
+
+```bash
+git clone https://github.com/nischal-027/Multi-PDF-RAG-Chatbot.git
+cd Multi-PDF-RAG-Chatbot
+```
+
+Create a `.env` file in the project root:
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+```
+
+Then start both services:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8501. To stop, press `Ctrl + C`, then run `docker compose down`. Uploaded documents are kept in Docker volumes.
+
+## Local Setup (without Docker)
 
 ### Prerequisites
 
@@ -230,7 +257,6 @@ streamlit run frontend/app.py
 - User authentication and document access control
 - DOCX and TXT support
 - Hybrid search and reranking
-- Docker-based deployment
 
 ## Key Learning Outcomes
 
